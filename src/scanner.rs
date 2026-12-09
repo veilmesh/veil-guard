@@ -147,9 +147,32 @@ pub fn rehash(asset: &mut ScannedAsset, bytes: &[u8]) {
     asset.size = bytes.len() as u64;
 }
 
-/// Media type by extension. The canonical spellings match SPEC §6.4.
+/// Well-known files whose name has no extension but whose type is fixed by the
+/// standard that defines them. Matched on the whole key, case-sensitively, as
+/// the path is served.
+const EXTENSIONLESS_TYPES: &[(&str, &str)] = &[
+    // Apple requires `application/json` for the Universal Links / associated
+    // domains file and fetches it without following redirects.
+    (
+        "/.well-known/apple-app-site-association",
+        "application/json",
+    ),
+    ("/apple-app-site-association", "application/json"),
+];
+
+/// Media type by extension, or by name for the well-known files in
+/// [`EXTENSIONLESS_TYPES`]. The canonical spellings match SPEC §6.4.
 pub fn content_type_for(key: &str) -> &'static str {
-    let ext = key.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    if let Some((_, ct)) = EXTENSIONLESS_TYPES.iter().find(|(k, _)| *k == key) {
+        return ct;
+    }
+    // The extension belongs to the last path segment only: a dot in a
+    // directory name (`/.well-known/x`, `/v1.2/README`) is not one.
+    let name = key.rsplit('/').next().unwrap_or(key);
+    let ext = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => ext.to_ascii_lowercase(),
+        _ => return "application/octet-stream",
+    };
     match ext.as_str() {
         "html" | "htm" => "text/html",
         "js" | "mjs" => "text/javascript",

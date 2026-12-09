@@ -4,6 +4,20 @@ Versions of the `veil-guard` crate (CLI and embedded runtime) and of the
 `@veilmesh/veil-guard-verify` npm package (the runtime's verifier and policy
 modules). Earlier releases: see the `v0.1.0`, `v0.1.1` and `v0.2.0` tags.
 
+## veil-guard 0.2.2 — unreleased
+
+### Fixed
+
+- **`/.well-known/apple-app-site-association` is signed as `application/json`**
+  (issue #1666). The file has no extension, so `sign` recorded
+  `application/octet-stream`, while Apple requires it to be served as
+  `application/json`; `audit` then reported `content-type-mismatch` on a file
+  nobody had touched. The scanner now knows this well-known name (and its
+  legacy root path `/apple-app-site-association`).
+- **The extension is read from the file name only.** A dot in a directory name
+  (`/.well-known/…`, `/v1.2/README`) was taken as the start of an extension.
+  Files without an extension, dotfiles included, are `application/octet-stream`.
+
 ## veil-guard 0.2.1 · @veilmesh/veil-guard-verify 0.4.0 — unreleased
 
 ### Fixed

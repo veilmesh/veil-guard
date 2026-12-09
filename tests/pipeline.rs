@@ -289,6 +289,38 @@ fn content_types_match_the_spec_spellings() {
 }
 
 #[test]
+fn well_known_files_without_an_extension_get_their_standard_type() {
+    // #1666: Apple requires application/json for the associated-domains file,
+    // and the site serves it so; the manifest must agree.
+    assert_eq!(
+        content_type_for("/.well-known/apple-app-site-association"),
+        "application/json"
+    );
+    assert_eq!(
+        content_type_for("/apple-app-site-association"),
+        "application/json"
+    );
+    assert_eq!(
+        content_type_for("/.well-known/assetlinks.json"),
+        "application/json"
+    );
+    assert_eq!(content_type_for("/.well-known/security.txt"), "text/plain");
+    // A dot in a directory name is not the file's extension.
+    assert_eq!(
+        content_type_for("/.well-known/unknown-file"),
+        "application/octet-stream"
+    );
+    assert_eq!(content_type_for("/v1.2/README"), "application/octet-stream");
+    // A dotfile has no extension either.
+    assert_eq!(content_type_for("/.htaccess"), "application/octet-stream");
+    // Only the exact served path, not a look-alike in another directory.
+    assert_eq!(
+        content_type_for("/docs/apple-app-site-association"),
+        "application/octet-stream"
+    );
+}
+
+#[test]
 fn scan_normalizes_excludes_and_sorts() {
     let tmp = std::env::temp_dir().join(format!("vg-scan-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
