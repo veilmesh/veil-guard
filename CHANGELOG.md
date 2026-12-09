@@ -17,6 +17,20 @@ modules). Earlier releases: see the `v0.1.0`, `v0.1.1` and `v0.2.0` tags.
 - **The extension is read from the file name only.** A dot in a directory name
   (`/.well-known/…`, `/v1.2/README`) was taken as the start of an extension.
   Files without an extension, dotfiles included, are `application/octet-stream`.
+- **The nginx header snippet now works on a static site** (issue #1668).
+  `veil-guard.nginx.conf` used one `location = /page.html` block per page. A
+  request for the clean URL `/page`, served from `page.html` by `try_files`,
+  never matched it, and an `add_header` inside a `location` drops every
+  `add_header` of the `server` block (HSTS, `nosniff`, frame options). The file
+  is now `map` blocks keyed by `$uri` for the `http` context: each page under
+  its file and its clean URLs (`/page.html`, `/page`; `/dir/index.html`,
+  `/dir/`, `/dir`), any other response under `script-src 'self'`. The `server`
+  block sends `$veil_guard_csp`, `$veil_guard_integrity_policy` and
+  `$veil_guard_integrity_policy_report_only`; one of the last two is empty and
+  nginx omits an empty header, so `--enforce-headers` needs no config edit.
+  **Breaking for anyone who included the old file inside a `server` block:**
+  `nginx -t` now fails there (`map` is not allowed in `server`); move the
+  include to the `http` context and add the three `add_header` lines.
 
 ## veil-guard 0.2.1 · @veilmesh/veil-guard-verify 0.4.0 — unreleased
 

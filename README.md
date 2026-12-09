@@ -238,6 +238,12 @@ npm run build && veil-guard sign --dist ./dist --trust-root trust-root.json --ke
 `Integrity-Policy`. Add `--enforce-headers` only once `audit` reports no
 missing-integrity findings.
 
+`veil-guard.nginx.conf` holds `map` blocks keyed by `$uri`: include it in the `http`
+context and send the variables from the site's `server` block, as its header says.
+Each page is keyed under its file and its clean URLs (`/faq.html` and `/faq`), and
+the `add_header` lines stay in the `server` block, so HSTS and the other headers set
+there are kept on every response.
+
 If your generator emits flat files — `/faq` served from `faq.html`, which is what
 vite-ssg, Astro and Hugo do by default — add `--navigation-html-fallback`. Without it
 those documents match no manifest entry and the worker passes them through

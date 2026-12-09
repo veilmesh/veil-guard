@@ -276,6 +276,71 @@ fn csp_extra_sources_are_appended_and_deduplicated() {
     );
 }
 
+// ------------------------------------------------------------------ nginx headers
+fn page(path: &str, csp: &str) -> PageHeaders {
+    PageHeaders {
+        path: path.into(),
+        csp: csp.into(),
+    }
+}
+
+#[test]
+fn nginx_headers_are_maps_keyed_by_every_uri_that_serves_the_page() {
+    // #1668: `location = /blog.html` never matched a request for `/blog`, and an
+    // `add_header` in a location dropped the server block's HSTS and nosniff.
+    let conf = headers_nginx(
+        &[
+            page("/index.html", "script-src 'self' 'sha256-i'"),
+            page("/blog.html", "script-src 'self' 'sha256-b'"),
+            page("/docs/index.html", "script-src 'self' 'sha256-d'"),
+        ],
+        false,
+    );
+    assert!(!conf.contains("location"), "{conf}");
+    assert!(conf.contains("map $uri $veil_guard_csp {\n    default \"script-src 'self'\";\n"));
+    for line in [
+        "    \"/index.html\" \"script-src 'self' 'sha256-i'\";",
+        "    \"/\" \"script-src 'self' 'sha256-i'\";",
+        "    \"/blog.html\" \"script-src 'self' 'sha256-b'\";",
+        "    \"/blog\" \"script-src 'self' 'sha256-b'\";",
+        "    \"/docs/index.html\" \"script-src 'self' 'sha256-d'\";",
+        "    \"/docs/\" \"script-src 'self' 'sha256-d'\";",
+        "    \"/docs\" \"script-src 'self' 'sha256-d'\";",
+    ] {
+        assert!(
+            conf.lines().any(|l| l == line),
+            "missing {line:?} in\n{conf}"
+        );
+    }
+    // The root index has no clean URL other than `/`.
+    assert!(!conf.lines().any(|l| l.starts_with("    \"\" ")), "{conf}");
+    // Report-only: the enforcing variable is empty, so nginx sends no header.
+    assert!(conf.contains("map $uri $veil_guard_integrity_policy {\n    default \"\";\n}"));
+    assert!(conf.contains(
+        "map $uri $veil_guard_integrity_policy_report_only {\n    default \"blocked-destinations=(script)\";\n}"
+    ));
+}
+
+#[test]
+fn nginx_headers_enforce_by_swapping_the_two_integrity_variables() {
+    let conf = headers_nginx(&[page("/a.html", "script-src 'self'")], true);
+    assert!(conf.contains(
+        "map $uri $veil_guard_integrity_policy {\n    default \"blocked-destinations=(script)\";\n}"
+    ));
+    assert!(
+        conf.contains("map $uri $veil_guard_integrity_policy_report_only {\n    default \"\";\n}")
+    );
+}
+
+#[test]
+fn nginx_headers_quote_paths_that_would_break_the_config() {
+    let conf = headers_nginx(&[page("/we \"say\" hi.html", "script-src 'self'")], false);
+    assert!(
+        conf.contains("    \"/we \\\"say\\\" hi.html\" \"script-src 'self'\";"),
+        "{conf}"
+    );
+}
+
 // ------------------------------------------------------------------ scanner
 #[test]
 fn content_types_match_the_spec_spellings() {
