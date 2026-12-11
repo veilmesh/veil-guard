@@ -14,7 +14,7 @@
 //! quietly turn an out-of-band audit back into an in-band one.
 
 use crate::crypto::{sha256, SUPPORTED_ALGS};
-use crate::generators::sri_value;
+use crate::generators::{script_request_is_no_cors, sri_value};
 use crate::html::scan;
 use crate::manifest::{
     verify_manifest_with_revocation, verify_revocation, Manifest, ManifestState,
@@ -481,6 +481,20 @@ pub fn audit(
                 _ => None,
             };
             let Some(reference) = url_attr else { continue };
+            // #1742: blocked under an enforcing Integrity-Policy, with or without
+            // `integrity`, same-origin or not.
+            if script_request_is_no_cors(&tag) {
+                findings.push(Finding::new(
+                    Severity::Warning,
+                    "script-no-cors",
+                    reference.to_string(),
+                    format!(
+                        "<{}> on {} loads a script without crossorigin; an enforcing \
+                         Integrity-Policy blocks it even with integrity",
+                        tag.name, entry.path
+                    ),
+                ));
+            }
             let Some(key) = resolve_same_origin(reference, &entry.path) else {
                 continue; // cross-origin: CSP's problem, not the manifest's
             };

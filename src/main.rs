@@ -125,7 +125,9 @@ enum Commands {
         #[arg(long)]
         headers_out: Option<PathBuf>,
         /// Emit an enforcing Integrity-Policy instead of report-only. Flip this
-        /// only once `veil-guard audit` reports no missing-integrity findings.
+        /// only once `veil-guard audit` reports no missing-integrity and no
+        /// script-no-cors findings: the policy blocks a script without
+        /// `crossorigin` even when it has `integrity`.
         #[arg(long)]
         enforce_headers: bool,
         /// Recorded in the manifest as a claim by the signer, not as proof
@@ -861,6 +863,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut applied = 0usize;
                 let mut cross_origin: Vec<String> = Vec::new();
                 let mut unresolved: Vec<String> = Vec::new();
+                let mut crossorigin_added = 0usize;
+                let mut no_cors: Vec<String> = Vec::new();
 
                 for key in &html_keys {
                     let idx = assets.iter().position(|a| &a.key == key).expect("present");
@@ -876,6 +880,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     applied += report.applied.len();
                     cross_origin.extend(report.cross_origin);
                     unresolved.extend(report.unresolved);
+                    crossorigin_added += report.crossorigin_added;
+                    no_cors.extend(report.no_cors);
 
                     if rewritten != original {
                         fs::write(&assets[idx].abs, &rewritten)?;
@@ -894,6 +900,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "sri          {applied} integrity attributes across {} pages",
                     html_keys.len()
                 );
+                if crossorigin_added > 0 {
+                    println!(
+                        "crossorigin  {crossorigin_added} script tags set to anonymous (Integrity-Policy)"
+                    );
+                }
+                no_cors.sort();
+                no_cors.dedup();
+                if !no_cors.is_empty() {
+                    println!(
+                        "\nscripts with integrity but no crossorigin — an enforcing Integrity-Policy blocks them:"
+                    );
+                    for u in &no_cors {
+                        println!("  {u}");
+                    }
+                }
                 cross_origin.sort();
                 cross_origin.dedup();
                 if !cross_origin.is_empty() {

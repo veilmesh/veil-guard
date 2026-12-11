@@ -171,6 +171,85 @@ fn existing_integrity_is_left_alone() {
     assert!(report.applied.is_empty());
 }
 
+// #1742: an enforcing Integrity-Policy blocks a `no-cors` script request even
+// with `integrity`, so sign makes the classic ones `cors`.
+#[test]
+fn a_classic_script_gets_crossorigin_with_its_integrity() {
+    let html = br#"<script src="/a.js"></script>
+<script type="module" src="/m.js"></script>
+<script src="/c.js" crossorigin="use-credentials"></script>
+<link rel="preload" as="script" href="/p.js">
+<link rel="modulepreload" href="/mp.js">
+<link rel="stylesheet" href="/a.css">"#;
+    let d = digests(&[
+        ("/a.js", D),
+        ("/m.js", D),
+        ("/c.js", D),
+        ("/p.js", D),
+        ("/mp.js", D),
+        ("/a.css", D),
+    ]);
+    let (out, report) = inject_sri(html, "/index.html", &d).unwrap();
+    let out = String::from_utf8(out).unwrap();
+    let sri = sri_value(D).unwrap();
+    assert_eq!(report.applied.len(), 6);
+    assert_eq!(report.crossorigin_added, 2);
+    assert!(out.contains(&format!(
+        r#"<script src="/a.js" integrity="{sri}" crossorigin="anonymous">"#
+    )));
+    assert!(out.contains(&format!(
+        r#"<link rel="preload" as="script" href="/p.js" integrity="{sri}" crossorigin="anonymous">"#
+    )));
+    // Module scripts and modulepreload are cors already; a crossorigin that is
+    // there is kept as it is; a stylesheet is not a script destination.
+    assert!(out.contains(&format!(
+        r#"<script type="module" src="/m.js" integrity="{sri}">"#
+    )));
+    assert!(out.contains(&format!(
+        r#"<script src="/c.js" crossorigin="use-credentials" integrity="{sri}">"#
+    )));
+    assert!(out.contains(&format!(
+        r#"<link rel="modulepreload" href="/mp.js" integrity="{sri}">"#
+    )));
+    assert!(out.contains(&format!(
+        r#"<link rel="stylesheet" href="/a.css" integrity="{sri}">"#
+    )));
+}
+
+#[test]
+fn an_existing_integrity_without_crossorigin_is_reported() {
+    let html = br#"<script src="/a.js" integrity="sha384-existing"></script>
+<script src="/b.js" integrity="sha384-existing" crossorigin="anonymous"></script>"#;
+    let (out, report) =
+        inject_sri(html, "/index.html", &digests(&[("/a.js", D), ("/b.js", D)])).unwrap();
+    assert_eq!(out, html, "a tag with integrity is never rewritten");
+    assert_eq!(report.no_cors, vec!["/a.js"]);
+}
+
+#[test]
+fn which_requests_an_integrity_policy_blocks() {
+    let blocked = |html: &[u8]| {
+        let tags = veil_guard::html::scan(html).unwrap();
+        veil_guard::generators::script_request_is_no_cors(&tags[0])
+    };
+    assert!(blocked(br#"<script src="/a.js"></script>"#));
+    assert!(blocked(
+        br#"<script src="https://cdn.example/a.js" integrity="sha384-x"></script>"#
+    ));
+    assert!(blocked(
+        br#"<script type="text/javascript" src="/a.js"></script>"#
+    ));
+    assert!(blocked(br#"<link rel="preload" as="script" href="/p.js">"#));
+    assert!(!blocked(br#"<script src="/a.js" crossorigin></script>"#));
+    assert!(!blocked(br#"<script type="MODULE" src="/a.js"></script>"#));
+    assert!(!blocked(br#"<script>inline()</script>"#));
+    assert!(!blocked(br#"<link rel="modulepreload" href="/m.js">"#));
+    assert!(!blocked(br#"<link rel="stylesheet" href="/a.css">"#));
+    assert!(!blocked(
+        br#"<link rel="preload" as="style" href="/a.css">"#
+    ));
+}
+
 #[test]
 fn unresolved_same_origin_reference_is_reported() {
     let html = br#"<script src="/missing.js"></script>"#;

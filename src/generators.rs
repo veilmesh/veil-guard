@@ -49,6 +49,11 @@ pub struct SriReport {
     pub unresolved: Vec<String>,
     /// Tags that already carried an `integrity` attribute; left untouched.
     pub preexisting: usize,
+    /// Of `applied`, the tags that also got `crossorigin="anonymous"` (#1742).
+    pub crossorigin_added: usize,
+    /// Tags left untouched (they had `integrity` already) whose script request
+    /// is still `no-cors`: an enforcing Integrity-Policy blocks them (#1742).
+    pub no_cors: Vec<String>,
 }
 
 /// Rewrite one HTML document, adding `integrity` to every same-origin subresource
@@ -74,6 +79,9 @@ pub fn inject_sri(
         };
         if tag.has_attr("integrity") {
             report.preexisting += 1;
+            if script_request_is_no_cors(tag) {
+                report.no_cors.push(url);
+            }
             continue;
         }
         let Some(key) = resolve_same_origin(&url, page_key) else {
@@ -89,7 +97,18 @@ pub fn inject_sri(
             continue;
         };
 
-        insertions.push((tag.gt, format!(" integrity=\"{value}\"")));
+        // #1742: Integrity-Policy lets a script request through only in `cors`
+        // or `same-origin` mode (W3C SRI, "Should request be blocked by
+        // Integrity Policy", step 3). A classic `<script src>` or a script
+        // preload without `crossorigin` is `no-cors`, so `integrity` alone would
+        // not save it once the policy enforces. Same-origin, `anonymous` still
+        // sends cookies and needs no CORS headers.
+        let mut attrs = format!(" integrity=\"{value}\"");
+        if script_request_is_no_cors(tag) {
+            attrs.push_str(" crossorigin=\"anonymous\"");
+            report.crossorigin_added += 1;
+        }
+        insertions.push((tag.gt, attrs));
         report.applied.push((tag.name.clone(), key));
     }
 
@@ -255,6 +274,33 @@ fn sri_target_url(tag: &Tag) -> Option<String> {
             }
         }
         _ => None,
+    }
+}
+
+/// Whether `tag` makes a request with the `script` destination in `no-cors`
+/// mode, the one an enforcing `Integrity-Policy: blocked-destinations=(script)`
+/// blocks whatever its `integrity` (#1742): a classic `<script src>` or a
+/// `<link rel="preload" as="script">` without `crossorigin`. Module scripts and
+/// `modulepreload` are always `cors`.
+pub fn script_request_is_no_cors(tag: &Tag) -> bool {
+    if tag.has_attr("crossorigin") {
+        return false;
+    }
+    match tag.name.as_str() {
+        "script" => {
+            tag.has_attr("src")
+                && !tag
+                    .attr("type")
+                    .is_some_and(|t| t.trim().eq_ignore_ascii_case("module"))
+        }
+        "link" => {
+            let rel = tag.attr("rel").unwrap_or("").to_ascii_lowercase();
+            rel.split_ascii_whitespace().any(|r| r == "preload")
+                && tag
+                    .attr("as")
+                    .is_some_and(|a| a.trim().eq_ignore_ascii_case("script"))
+        }
+        _ => false,
     }
 }
 

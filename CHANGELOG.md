@@ -4,6 +4,26 @@ Versions of the `veil-guard` crate (CLI and embedded runtime) and of the
 `@veilmesh/veil-guard-verify` npm package (the runtime's verifier and policy
 modules). Earlier releases: see the `v0.1.0`, `v0.1.1` and `v0.2.0` tags.
 
+## Unreleased (veil-guard 0.2.3)
+
+### Fixed
+
+- **Scripts that `sign` gives `integrity` are now `cors` requests** (issue
+  #1742). An enforcing `Integrity-Policy: blocked-destinations=(script)` lets a
+  script through only when it has integrity metadata **and** is fetched in
+  `cors` or `same-origin` mode (W3C SRI, "Should request be blocked by
+  Integrity Policy"). A classic `<script src>` or a `<link rel="preload"
+  as="script">` without `crossorigin` is `no-cors`, so it was blocked even with
+  the `integrity` that `sign` had added, while `audit` reported no findings.
+  `sign` now adds `crossorigin="anonymous"` to such a tag when it adds
+  `integrity` (module scripts and `modulepreload` are `cors` already, and an
+  existing `crossorigin` is kept), and lists the tags it leaves alone because
+  they had `integrity` already.
+- **`audit` reports `script-no-cors`**: a script request an enforcing policy
+  would block, same-origin or not, with or without `integrity`. Switch on
+  `--enforce-headers` only once there are no `missing-integrity` and no
+  `script-no-cors` findings.
+
 ## veil-guard 0.2.2 — 2026-12-10
 
 ### Fixed

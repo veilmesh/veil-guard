@@ -236,7 +236,11 @@ npm run build && veil-guard sign --dist ./dist --trust-root trust-root.json --ke
 `--headers-out` writes `_headers`, `veil-guard.nginx.conf` and
 `veil-guard.Caddyfile` with per-page CSP inline-script hashes and a report-only
 `Integrity-Policy`. Add `--enforce-headers` only once `audit` reports no
-missing-integrity findings.
+missing-integrity and no script-no-cors findings. An enforcing policy lets a
+script through only in `cors` mode, so a classic `<script src>` or a script
+preload without `crossorigin` is blocked even with `integrity`. `sign` adds
+`crossorigin="anonymous"` to every such tag it gives `integrity`, and lists the
+ones it leaves alone because they had `integrity` already.
 
 `veil-guard.nginx.conf` holds `map` blocks keyed by `$uri`: include it in the `http`
 context and send the variables from the site's `server` block, as its header says.
