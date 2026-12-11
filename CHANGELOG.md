@@ -4,7 +4,7 @@ Versions of the `veil-guard` crate (CLI and embedded runtime) and of the
 `@veilmesh/veil-guard-verify` npm package (the runtime's verifier and policy
 modules). Earlier releases: see the `v0.1.0`, `v0.1.1` and `v0.2.0` tags.
 
-## Unreleased (veil-guard 0.2.3)
+## veil-guard 0.2.3 — 2026-12-11
 
 ### Fixed
 
